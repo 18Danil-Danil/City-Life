@@ -1,0 +1,185 @@
+import { useMemo, useState } from 'react';
+import {
+  Activity, Banknote, Building2, BusFront, CalendarDays, Check,
+  ChevronDown, CircleHelp, Clock3, Factory, GraduationCap, HeartPulse,
+  Home, Landmark, Leaf, Minus, Pause, Play, Plus, Road, Shield,
+  ShoppingBag, Trees, Trash2, TrendingUp, Users, Zap, Droplets
+} from 'lucide-react';
+
+type Kind = 'empty' | 'road' | 'home' | 'shop' | 'factory' | 'park' | 'school' | 'clinic' | 'power';
+type Tile = { kind: Kind; level: number };
+type Tool = Exclude<Kind, 'empty'> | 'bulldoze';
+type Stats = { money: number; population: number; happiness: number; day: number };
+
+const W = 24;
+const H = 16;
+const prices: Record<Tool, number> = {
+  road: 120, home: 1800, shop: 2600, factory: 4200,
+  park: 900, school: 6500, clinic: 7800, power: 9000, bulldoze: 0
+};
+const names: Record<Tool, string> = {
+  road: 'Дорога', home: 'Жилой дом', shop: 'Магазин', factory: 'Предприятие',
+  park: 'Парк', school: 'Школа', clinic: 'Поликлиника', power: 'Электростанция',
+  bulldoze: 'Снос'
+};
+const icons: Record<Tool, typeof Road> = {
+  road: Road, home: Home, shop: ShoppingBag, factory: Factory,
+  park: Trees, school: GraduationCap, clinic: HeartPulse, power: Zap, bulldoze: Trash2
+};
+const initialMap: Tile[] = Array.from({ length: W * H }, (_, i) => {
+  const x = i % W, y = Math.floor(i / W);
+  if (y === 8 && x > 1 && x < 22) return { kind: 'road', level: 1 };
+  if (x === 12 && y > 1 && y < 15) return { kind: 'road', level: 1 };
+  if ((x === 11 || x === 13) && y === 7) return { kind: 'home', level: 1 };
+  if (x === 10 && y === 9) return { kind: 'park', level: 1 };
+  return { kind: 'empty', level: 0 };
+});
+
+function App() {
+  const [map, setMap] = useState<Tile[]>(initialMap);
+  const [tool, setTool] = useState<Tool>('home');
+  const [stats, setStats] = useState<Stats>({ money: 85000, population: 120, happiness: 72, day: 1 });
+  const [running, setRunning] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [notice, setNotice] = useState('Добро пожаловать! Постройте первые дома рядом с дорогой.');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
+
+  const counts = useMemo(() => map.reduce((a, t) => {
+    if (t.kind !== 'empty' && t.kind !== 'road') a[t.kind] = (a[t.kind] || 0) + 1;
+    return a;
+  }, {} as Record<string, number>), [map]);
+  const houses = counts.home || 0;
+  const capacity = houses * 80;
+  const connectedHomes = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n]?.kind === 'road')).length;
+  const employed = Math.min(stats.population, (counts.factory || 0) * 55 + (counts.shop || 0) * 14 + (counts.school || 0) * 12 + (counts.clinic || 0) * 16);
+  const income = Math.round(stats.population * 3.2 + (counts.shop || 0) * 180 + (counts.factory || 0) * 420);
+  const expenses = Math.round((map.filter(t => t.kind === 'road').length * 2) + (counts.school || 0) * 110 + (counts.clinic || 0) * 140 + (counts.power || 0) * 220 + (counts.park || 0) * 35);
+  const balance = income - expenses;
+
+  function neighbors(i: number) {
+    const x = i % W, y = Math.floor(i / W);
+    return [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1].filter(n => n >= 0);
+  }
+  function place(i: number) {
+    const current = map[i];
+    if (tool === 'bulldoze') {
+      if (current.kind === 'empty') return;
+      setMap(old => old.map((t, j) => j === i ? { kind: 'empty', level: 0 } : t));
+      setStats(s => ({ ...s, money: s.money + Math.round((prices[current.kind as Tool] || 0) * 0.35) }));
+      setNotice('Объект снесён. Часть затрат возвращена в бюджет.');
+      setSelected(null);
+      return;
+    }
+    if (current.kind !== 'empty') {
+      setSelected(i);
+      setNotice('Клетка занята. Выберите свободное место или режим сноса.');
+      return;
+    }
+    const cost = prices[tool];
+    if (stats.money < cost) {
+      setNotice('Недостаточно средств для строительства.');
+      return;
+    }
+    if (tool !== 'road' && !neighbors(i).some(n => map[n].kind === 'road')) {
+      setNotice('Для строительства нужен доступ к дороге. Сначала проложите дорогу рядом.');
+      return;
+    }
+    setMap(old => old.map((t, j) => j === i ? { kind: tool, level: 1 } : t));
+    setStats(s => ({ ...s, money: s.money - cost }));
+    setSelected(i);
+    setNotice(`${names[tool]} построен. Стоимость: ${cost.toLocaleString('ru-RU')} ₽.`);
+  }
+  function nextDay() {
+    setStats(s => {
+      const connected = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n].kind === 'road')).length;
+      const newPop = Math.min(connected * 80, Math.max(0, s.population + Math.min(connected * 5, 24) - Math.max(0, s.population - connected * 80) * 0.08));
+      const jobs = (counts.factory || 0) * 55 + (counts.shop || 0) * 14;
+      const mood = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + ((counts.park || 0) ? 1 : 0) - (newPop > jobs + 30 ? 2 : 0)));
+      const daily = Math.round(newPop * 3.2 + (counts.shop || 0) * 180 + (counts.factory || 0) * 420 - expenses);
+      return { ...s, day: s.day + 1, population: Math.round(newPop), happiness: mood, money: s.money + daily };
+    });
+    setNotice('Наступил новый день. Бюджет и население обновлены.');
+  }
+
+  return <div className="app-shell">
+    <header className="topbar">
+      <div className="brand"><div className="brand-mark"><Landmark size={21}/></div><div><div className="brand-name">CITY <span>LIFE</span></div><div className="brand-sub">ГОРОД НАЧИНАЕТСЯ С ТЕБЯ</div></div></div>
+      <div className="city-title"><span className="live-dot"/><div><strong>Новый город</strong><small>Регион · Центральный округ</small></div></div>
+      <div className="top-actions"><div className="day-chip"><CalendarDays size={15}/> День {stats.day}</div><button className="icon-btn" onClick={() => setShowGuide(true)} aria-label="Справка"><CircleHelp size={18}/></button></div>
+    </header>
+
+    <main className="dashboard">
+      <section className="metrics">
+        <Metric icon={Banknote} label="Бюджет города" value={money(stats.money)} sub={`${balance >= 0 ? '+' : ''}${money(balance)} / день`} positive={balance >= 0}/>
+        <Metric icon={Users} label="Население" value={stats.population.toLocaleString('ru-RU')} sub={`из ${capacity.toLocaleString('ru-RU')} мест`}/>
+        <Metric icon={Activity} label="Уровень счастья" value={stats.happiness + '%'} sub="Индекс благополучия" tone={stats.happiness >= 65 ? 'good' : 'warn'}/>
+        <Metric icon={TrendingUp} label="Рабочие места" value={employed.toLocaleString('ru-RU')} sub={`занято ${Math.round(stats.population ? employed / stats.population * 100 : 0)}% жителей`}/>
+      </section>
+
+      <div className="workspace">
+        <section className="map-panel">
+          <div className="panel-heading"><div><div className="eyebrow">ПЛАНИРОВАНИЕ</div><h1>Территория города</h1></div><div className="map-tools"><span className="map-size">24 × 16</span><button className="small-btn" onClick={() => {setMap(initialMap); setNotice('Карта возвращена к начальному состоянию.');}}>Сбросить карту</button></div></div>
+          <div className="map-legend"><span><i className="legend-dot road-dot"/> Дороги</span><span><i className="legend-dot home-dot"/> Жильё</span><span><i className="legend-dot shop-dot"/> Торговля</span><span><i className="legend-dot factory-dot"/> Промышленность</span><span><i className="legend-dot nature-dot"/> Зелёные зоны</span></div>
+          <div className="map-wrap"><div className="map-grid" style={{gridTemplateColumns:`repeat(${W}, minmax(0, 1fr))`}}>
+            {map.map((tile, i) => <button key={i} onClick={() => place(i)} className={`tile tile-${tile.kind} ${selected === i ? 'selected' : ''}`} title={tile.kind === 'empty' ? 'Свободный участок' : names[tile.kind as Tool]}>
+              {tile.kind === 'road' ? <span className="road-mark"/> : tile.kind === 'empty' ? null : <TileIcon kind={tile.kind}/>}
+            </button>)}
+          </div></div>
+          <div className="map-footer"><span><span className="live-dot"/> Карта города</span><span>Свободных участков: {map.filter(t => t.kind === 'empty').length}</span><span>Объектов: {map.filter(t => t.kind !== 'empty').length}</span></div>
+        </section>
+
+        <aside className="side-column">
+          <section className="panel build-panel">
+            <div className="panel-heading compact"><div><div className="eyebrow">ИНСТРУМЕНТЫ</div><h2>Строительство</h2></div><span className="tool-count">8</span></div>
+            <div className="tool-list">
+              {(['road','home','shop','factory','park','school','clinic','power'] as Tool[]).map(k => <ToolButton key={k} kind={k} active={tool === k} onClick={() => {setTool(k);setNotice(`Выбран инструмент: ${names[k]}.`);}}/> )}
+              <ToolButton kind="bulldoze" active={tool === 'bulldoze'} onClick={() => {setTool('bulldoze');setNotice('Режим сноса: нажмите на объект, который нужно убрать.');}}/>
+            </div>
+            <div className="tool-info"><div className="tool-info-icon">{(() => {const I = icons[tool]; return <I size={18}/>})()}</div><div><strong>{names[tool]}</strong><small>{tool === 'bulldoze' ? 'Возврат 35% стоимости' : `Стоимость строительства · ${money(prices[tool])}`}</small></div></div>
+          </section>
+
+          <section className="panel economy-panel">
+            <div className="panel-heading compact"><div><div className="eyebrow">ФИНАНСЫ</div><h2>Экономика</h2></div><Banknote size={19} className="muted-icon"/></div>
+            <div className="finance-row"><span>Налоговые поступления</span><strong className="green">+{money(income)}</strong></div>
+            <div className="finance-row"><span>Содержание города</span><strong className="red">−{money(expenses)}</strong></div>
+            <div className="finance-total"><span>Баланс за день</span><strong className={balance >= 0 ? 'green' : 'red'}>{balance >= 0 ? '+' : '−'}{money(Math.abs(balance))}</strong></div>
+            <div className="economy-note">Доходы начисляются при переходе на следующий день.</div>
+          </section>
+
+          <section className="panel services-panel">
+            <div className="panel-heading compact"><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h2>Городские службы</h2></div></div>
+            <Service icon={Zap} label="Электроснабжение" value={counts.power ? 'Подключено' : 'Нет станции'} active={!!counts.power}/>
+            <Service icon={Droplets} label="Водоснабжение" value="Базовая сеть" active/>
+            <Service icon={Shield} label="Безопасность" value="Не организована" active={false}/>
+            <Service icon={HeartPulse} label="Медицина" value={counts.clinic ? 'Есть поликлиника' : 'Нет поликлиники'} active={!!counts.clinic}/>
+          </section>
+        </aside>
+      </div>
+
+      <section className="bottom-bar">
+        <div className="event-message"><div className="event-icon"><Activity size={17}/></div><div><strong>События города</strong><span>{notice}</span></div></div>
+        <div className="time-controls"><span className="speed-label">СКОРОСТЬ</span><button className={speed===1?'speed-active':''} onClick={()=>setSpeed(1)}>1×</button><button className={speed===2?'speed-active':''} onClick={()=>setSpeed(2)}>2×</button><button className={speed===3?'speed-active':''} onClick={()=>setSpeed(3)}>3×</button><button className="next-day" onClick={nextDay}><Play size={14} fill="currentColor"/> Следующий день</button></div>
+      </section>
+      <footer><span>© 2026 CITY LIFE</span><span>Ранний прототип · Версия 0.1.0</span><span>Стройте город. Создавайте будущее.</span></footer>
+    </main>
+    {showGuide && <div className="modal-backdrop" onClick={()=>setShowGuide(false)}><div className="guide-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setShowGuide(false)}>×</button><div className="eyebrow">КРАТКОЕ РУКОВОДСТВО</div><h2>Как играть в City Life</h2><p>Выберите инструмент строительства справа, затем нажмите на свободную клетку карты.</p><ul><li><b>Дороги</b> — соединяют районы и дают доступ к участкам.</li><li><b>Жилые дома</b> — увеличивают вместимость города.</li><li><b>Магазины и предприятия</b> — создают рабочие места и доход.</li><li><b>Парки, школы и поликлиники</b> — развивают городскую среду.</li><li><b>Следующий день</b> — начисляет доходы, расходы и обновляет население.</li></ul><p className="guide-tip">Совет: начинайте с дорог, затем стройте жильё вплотную к ним.</p><button className="primary-btn" onClick={()=>setShowGuide(false)}>Понятно</button></div></div>}
+  </div>;
+}
+
+function money(n: number) { return Math.round(n).toLocaleString('ru-RU') + ' ₽'; }
+function Metric({icon: Icon,label,value,sub,positive,tone}:{icon:any;label:string;value:string;sub:string;positive?:boolean;tone?:string}) {
+  return <div className="metric-card"><div className="metric-top"><span>{label}</span><div className="metric-icon"><Icon size={17}/></div></div><strong className="metric-value">{value}</strong><div className={`metric-sub ${positive===false?'red':positive===true?'green':tone==='warn'?'amber':''}`}>{sub}</div></div>;
+}
+function ToolButton({kind,active,onClick}:{kind:Tool;active:boolean;onClick:()=>void}) {
+  const Icon=icons[kind];
+  return <button className={`tool-button ${active?'tool-active':''}`} onClick={onClick}><span className="tool-icon"><Icon size={17}/></span><span className="tool-name">{names[kind]}</span><span className="tool-price">{kind==='bulldoze'?'35%':money(prices[kind])}</span></button>;
+}
+function TileIcon({kind}:{kind:Kind}) {
+  const mapIcons:Record<string,any>={home:Home,shop:ShoppingBag,factory:Factory,park:Trees,school:GraduationCap,clinic:HeartPulse,power:Zap};
+  const Icon=mapIcons[kind];
+  return Icon?<Icon size="55%" strokeWidth={2.2}/>:null;
+}
+function Service({icon:Icon,label,value,active}:{icon:any;label:string;value:string;active:boolean}) {
+  return <div className="service-row"><div className={`service-icon ${active?'service-on':''}`}><Icon size={15}/></div><div className="service-copy"><strong>{label}</strong><small>{value}</small></div><span className={`status-dot ${active?'status-on':''}`}/></div>;
+}
