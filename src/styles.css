@@ -16,3 +16,5 @@ button{font:inherit;cursor:pointer}.app-shell{min-height:100vh}.topbar{height:76
 .time-controls .auto-toggle{display:flex;align-items:center;gap:5px;color:#c5d6d1;background:#2c4140;border-color:#536e65}.time-controls .auto-toggle:hover{border-color:#8bc49e}
 
 .upgrade-box{display:grid;gap:8px;margin-top:12px;padding:11px;border:1px solid #456253;background:#233b32;border-radius:8px}.upgrade-box strong,.upgrade-box small{display:block}.upgrade-box strong{font-size:10px;color:#d4ead9}.upgrade-box small{font-size:9px;color:#91a99b;margin-top:3px}.upgrade-box button{border:1px solid #6c9a7a;background:#6fa982;color:#10271a;border-radius:6px;padding:8px;font-size:9px;font-weight:800}.upgrade-box button:disabled{opacity:.45;cursor:not-allowed}
+
+.tile-water{background:#386b82;border-color:#5b9ab2;color:#d0f0fb}
