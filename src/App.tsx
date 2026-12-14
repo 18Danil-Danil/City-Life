@@ -76,7 +76,7 @@ export default function App() {
         const connected = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n].kind === 'road')).length;
         const population = Math.min(connected * 80, capacity, Math.max(0, s.population + Math.min(connected * 5, 24) - Math.max(0, s.population - connected * 80) * 0.08));
         const jobs = factoryLevels * 55 + shopLevels * 14;
-        const happiness = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + ((counts.park || 0) ? 1 : 0) - (population > jobs + 30 ? 2 : 0)));
+        const happiness = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + (levelTotal('park') > 0 ? 1 : 0) - (population > jobs + 30 ? 2 : 0)));
         const daily = Math.round(population * 3.2 + shopLevels * 180 + factoryLevels * 420 - expenses);
         return { ...s, day: s.day + 1, population: Math.round(population), happiness, money: s.money + daily };
       });
@@ -128,9 +128,9 @@ export default function App() {
     setStats(s => {
       const connected = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n].kind === 'road')).length;
       const newPop = Math.min(connected * 80, capacity, Math.max(0, s.population + Math.min(connected * 5, 24) - Math.max(0, s.population - connected * 80) * 0.08));
-      const jobs = (counts.factory || 0) * 55 + (counts.shop || 0) * 14;
+      const jobs = factoryLevels * 55 + shopLevels * 14;
       const mood = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + ((counts.park || 0) ? 1 : 0) - (newPop > jobs + 30 ? 2 : 0)));
-      const daily = Math.round(newPop * 3.2 + (counts.shop || 0) * 180 + (counts.factory || 0) * 420 - expenses);
+      const daily = Math.round(newPop * 3.2 + shopLevels * 180 + factoryLevels * 420 - expenses);
       return { ...s, day: s.day + 1, population: Math.round(newPop), happiness: mood, money: s.money + daily };
     });
     setNotice('Наступил новый день. Бюджет и население обновлены.');
