@@ -49,16 +49,18 @@ function App() {
     if (t.kind !== 'empty' && t.kind !== 'road') a[t.kind] = (a[t.kind] || 0) + 1;
     return a;
   }, {} as Record<string, number>), [map]);
-  const houses = counts.home || 0;
-  const powerCapacity = 180 + (counts.power || 0) * 500;
-  const waterCapacity = 180 + (counts.water || 0) * 450;
+  const levelTotal = (kind: Kind) => map.filter(t => t.kind === kind).reduce((sum, t) => sum + t.level, 0);
+  const shopLevels = levelTotal('shop');
+  const factoryLevels = levelTotal('factory');
+  const powerCapacity = 180 + levelTotal('power') * 500;
+  const waterCapacity = 180 + levelTotal('water') * 450;
   const utilityCapacity = Math.min(powerCapacity, waterCapacity);
   const housingCapacity = map.filter(t => t.kind === 'home').reduce((sum, t) => sum + 80 * t.level, 0);
   const capacity = Math.min(housingCapacity, utilityCapacity);
   const connectedHomes = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n]?.kind === 'road')).length;
-  const employed = Math.min(stats.population, (counts.factory || 0) * 55 + (counts.shop || 0) * 14 + (counts.school || 0) * 12 + (counts.clinic || 0) * 16);
-  const income = Math.round(stats.population * 3.2 + (counts.shop || 0) * 180 + (counts.factory || 0) * 420);
-  const expenses = Math.round((map.filter(t => t.kind === 'road').length * 2) + (counts.school || 0) * 110 + (counts.clinic || 0) * 140 + (counts.power || 0) * 220 + (counts.park || 0) * 35);
+  const employed = Math.min(stats.population, factoryLevels * 55 + shopLevels * 14 + levelTotal('school') * 12 + levelTotal('clinic') * 16);
+  const income = Math.round(stats.population * 3.2 + shopLevels * 180 + factoryLevels * 420);
+  const expenses = Math.round((map.filter(t => t.kind === 'road').length * 2) + levelTotal('school') * 110 + levelTotal('clinic') * 140 + levelTotal('power') * 220 + levelTotal('water') * 180 + levelTotal('park') * 35);
   const balance = income - expenses;
   const selectedTile = selected === null ? null : map[selected];
   const upgradeCost = selectedTile && selectedTile.kind !== 'empty' && selectedTile.kind !== 'road' ? 1200 * selectedTile.level : 0;
@@ -73,14 +75,14 @@ function App() {
       setStats(s => {
         const connected = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n].kind === 'road')).length;
         const population = Math.min(connected * 80, capacity, Math.max(0, s.population + Math.min(connected * 5, 24) - Math.max(0, s.population - connected * 80) * 0.08));
-        const jobs = (counts.factory || 0) * 55 + (counts.shop || 0) * 14;
+        const jobs = factoryLevels * 55 + shopLevels * 14;
         const happiness = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + ((counts.park || 0) ? 1 : 0) - (population > jobs + 30 ? 2 : 0)));
-        const daily = Math.round(population * 3.2 + (counts.shop || 0) * 180 + (counts.factory || 0) * 420 - expenses);
+        const daily = Math.round(population * 3.2 + shopLevels * 180 + factoryLevels * 420 - expenses);
         return { ...s, day: s.day + 1, population: Math.round(population), happiness, money: s.money + daily };
       });
     }, 9000 / speed);
     return () => window.clearInterval(timer);
-  }, [running, speed, map, counts, expenses, capacity]);
+  }, [running, speed, map, counts, expenses, capacity, shopLevels, factoryLevels]);
 
   function neighbors(i: number) {
     const x = i % W, y = Math.floor(i / W);
