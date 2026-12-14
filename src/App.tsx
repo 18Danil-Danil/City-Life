@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Activity, Banknote, Building2, BusFront, CalendarDays, Check,
   ChevronDown, CircleHelp, Clock3, Factory, GraduationCap, HeartPulse,
-  Home, Landmark, Leaf, Minus, Pause, Play, Plus, Road, Shield,
+  Home, Landmark, Leaf, Minus, Pause, Play, Plus, Route, Shield,
   ShoppingBag, Trees, Trash2, TrendingUp, Users, Zap, Droplets
 } from 'lucide-react';
 
@@ -22,8 +22,8 @@ const names: Record<Tool, string> = {
   park: 'Парк', school: 'Школа', clinic: 'Поликлиника', power: 'Электростанция',
   water: 'Водозаборная станция', bulldoze: 'Снос'
 };
-const icons: Record<Tool, typeof Road> = {
-  road: Road, home: Home, shop: ShoppingBag, factory: Factory,
+const icons: Record<Tool, typeof Route> = {
+  road: Route, home: Home, shop: ShoppingBag, factory: Factory,
   park: Trees, school: GraduationCap, clinic: HeartPulse, power: Zap, water: Droplets, bulldoze: Trash2
 };
 const initialMap: Tile[] = Array.from({ length: W * H }, (_, i) => {
@@ -35,7 +35,7 @@ const initialMap: Tile[] = Array.from({ length: W * H }, (_, i) => {
   return { kind: 'empty', level: 0 };
 });
 
-function App() {
+export default function App() {
   const [map, setMap] = useState<Tile[]>(() => { try { const saved = localStorage.getItem('city-life-save-v1'); if (saved) { const data = JSON.parse(saved); if (Array.isArray(data.map) && data.map.length === W * H) return data.map as Tile[]; } } catch {} return initialMap; });
   const [tool, setTool] = useState<Tool>('home');
   const [stats, setStats] = useState<Stats>(() => { try { const saved = localStorage.getItem('city-life-save-v1'); if (saved) { const data = JSON.parse(saved); if (data.stats && typeof data.stats.money === 'number') return data.stats as Stats; } } catch {} return { money: 85000, population: 120, happiness: 72, day: 1 }; });
