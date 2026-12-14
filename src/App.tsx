@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity, Banknote, Building2, BusFront, CalendarDays, Check,
   ChevronDown, CircleHelp, Clock3, Factory, GraduationCap, HeartPulse,
@@ -44,6 +44,21 @@ function App() {
   const [notice, setNotice] = useState('Добро пожаловать! Постройте первые дома рядом с дорогой.');
   const [selected, setSelected] = useState<number | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      setStats(s => {
+        const connected = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n].kind === 'road')).length;
+        const population = Math.min(connected * 80, Math.max(0, s.population + Math.min(connected * 5, 24) - Math.max(0, s.population - connected * 80) * 0.08));
+        const jobs = (counts.factory || 0) * 55 + (counts.shop || 0) * 14;
+        const happiness = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + ((counts.park || 0) ? 1 : 0) - (population > jobs + 30 ? 2 : 0)));
+        const daily = Math.round(population * 3.2 + (counts.shop || 0) * 180 + (counts.factory || 0) * 420 - expenses);
+        return { ...s, day: s.day + 1, population: Math.round(population), happiness, money: s.money + daily };
+      });
+    }, 9000 / speed);
+    return () => window.clearInterval(timer);
+  }, [running, speed, map, counts, expenses]);
+
 
   const counts = useMemo(() => map.reduce((a, t) => {
     if (t.kind !== 'empty' && t.kind !== 'road') a[t.kind] = (a[t.kind] || 0) + 1;
@@ -159,7 +174,7 @@ function App() {
 
       <section className="bottom-bar">
         <div className="event-message"><div className="event-icon"><Activity size={17}/></div><div><strong>События города</strong><span>{notice}</span></div></div>
-        <div className="time-controls"><span className="speed-label">СКОРОСТЬ</span><button className={speed===1?'speed-active':''} onClick={()=>setSpeed(1)}>1×</button><button className={speed===2?'speed-active':''} onClick={()=>setSpeed(2)}>2×</button><button className={speed===3?'speed-active':''} onClick={()=>setSpeed(3)}>3×</button><button className="next-day" onClick={nextDay}><Play size={14} fill="currentColor"/> Следующий день</button></div>
+        <div className="time-controls"><button className="auto-toggle" onClick={()=>setRunning(v=>!v)}>{running?<Pause size={13}/>:<Play size={13} fill="currentColor"/>}{running?'Пауза':'Авто'}</button><span className="speed-label">СКОРОСТЬ</span><button className={speed===1?'speed-active':''} onClick={()=>setSpeed(1)}>1×</button><button className={speed===2?'speed-active':''} onClick={()=>setSpeed(2)}>2×</button><button className={speed===3?'speed-active':''} onClick={()=>setSpeed(3)}>3×</button><button className="next-day" onClick={nextDay}><Play size={14} fill="currentColor"/> Следующий день</button></div>
       </section>
       <footer><span>© 2026 CITY LIFE</span><span>Ранний прототип · Версия 0.1.0</span><span>Стройте город. Создавайте будущее.</span></footer>
     </main>
