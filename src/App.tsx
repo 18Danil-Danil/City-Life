@@ -66,7 +66,7 @@ export default function App() {
   const commercialDemand = Math.max(0, Math.min(5, Math.ceil((stats.population * 0.32 - shopLevels * 14) / 25)));
   const industrialDemand = Math.max(0, Math.min(5, Math.ceil((stats.population * 0.48 - factoryLevels * 55) / 35)));
   const selectedTile = selected === null ? null : map[selected];
-  const upgradeCost = selectedTile && selectedTile.kind !== 'empty' && selectedTile.kind !== 'road' ? 1200 * selectedTile.level : 0;
+  const upgradeCost = selectedTile && selectedTile.kind !== 'empty' && selectedTile.kind !== 'road' && !selectedTile.kind.startsWith('zone-') ? 1200 * selectedTile.level : 0;
 
   useEffect(() => {
     try { localStorage.setItem('city-life-save-v1', JSON.stringify({ map, stats })); } catch { setNotice('Не удалось сохранить город в памяти браузера.'); }
@@ -190,7 +190,7 @@ export default function App() {
               <ToolButton kind="bulldoze" active={tool === 'bulldoze'} onClick={() => {setTool('bulldoze');setNotice('Режим сноса: нажмите на объект, который нужно убрать.');}}/>
             </div>
             <div className="tool-info"><div className="tool-info-icon">{(() => {const I = icons[tool]; return <I size={18}/>})()}</div><div><strong>{names[tool]}</strong><small>{tool === 'bulldoze' ? 'Возврат 35% стоимости' : `Стоимость строительства · ${money(prices[tool])}`}</small></div></div>
-            {selectedTile && selectedTile.kind !== 'empty' && selectedTile.kind !== 'road' && <div className="upgrade-box"><div><strong>{names[selectedTile.kind as Tool]} · уровень {selectedTile.level}</strong><small>Улучшение повышает эффективность здания</small></div><button disabled={stats.money < upgradeCost} onClick={upgradeSelected}>Улучшить · {money(upgradeCost)}</button></div>}
+            {selectedTile && selectedTile.kind !== 'empty' && selectedTile.kind !== 'road' && !selectedTile.kind.startsWith('zone-') && <div className="upgrade-box"><div><strong>{names[selectedTile.kind as Tool]} · уровень {selectedTile.level}</strong><small>Улучшение повышает эффективность здания</small></div><button disabled={stats.money < upgradeCost} onClick={upgradeSelected}>Улучшить · {money(upgradeCost)}</button></div>}
           </section>
 
           <section className="panel demand-panel">
