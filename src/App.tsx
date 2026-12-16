@@ -6,7 +6,7 @@ import {
   ShoppingBag, Trees, Trash2, TrendingUp, Users, Zap, Droplets
 } from 'lucide-react';
 
-type Kind = 'empty' | 'road' | 'home' | 'shop' | 'factory' | 'park' | 'school' | 'clinic' | 'power' | 'water';
+type Kind = 'empty' | 'road' | 'zone-home' | 'zone-shop' | 'zone-factory' | 'home' | 'shop' | 'factory' | 'park' | 'school' | 'clinic' | 'power' | 'water';
 type Tile = { kind: Kind; level: number };
 type Tool = Exclude<Kind, 'empty'> | 'bulldoze';
 type Stats = { money: number; population: number; happiness: number; day: number };
@@ -14,16 +14,16 @@ type Stats = { money: number; population: number; happiness: number; day: number
 const W = 24;
 const H = 16;
 const prices: Record<Tool, number> = {
-  road: 120, home: 1800, shop: 2600, factory: 4200,
+  road: 120, 'zone-home': 350, 'zone-shop': 450, 'zone-factory': 550, home: 1800, shop: 2600, factory: 4200,
   park: 900, school: 6500, clinic: 7800, power: 9000, water: 7500, bulldoze: 0
 };
 const names: Record<Tool, string> = {
-  road: 'Дорога', home: 'Жилой дом', shop: 'Магазин', factory: 'Предприятие',
+  road: 'Дорога', 'zone-home': 'Жилая зона', 'zone-shop': 'Торговая зона', 'zone-factory': 'Промышленная зона', home: 'Жилой дом', shop: 'Магазин', factory: 'Предприятие',
   park: 'Парк', school: 'Школа', clinic: 'Поликлиника', power: 'Электростанция',
   water: 'Водозаборная станция', bulldoze: 'Снос'
 };
 const icons: Record<Tool, typeof Route> = {
-  road: Route, home: Home, shop: ShoppingBag, factory: Factory,
+  road: Route, 'zone-home': Home, 'zone-shop': ShoppingBag, 'zone-factory': Factory, home: Home, shop: ShoppingBag, factory: Factory,
   park: Trees, school: GraduationCap, clinic: HeartPulse, power: Zap, water: Droplets, bulldoze: Trash2
 };
 const initialMap: Tile[] = Array.from({ length: W * H }, (_, i) => {
@@ -62,6 +62,9 @@ export default function App() {
   const income = Math.round(stats.population * 3.2 + shopLevels * 180 + factoryLevels * 420);
   const expenses = Math.round((map.filter(t => t.kind === 'road').length * 2) + levelTotal('school') * 110 + levelTotal('clinic') * 140 + levelTotal('power') * 220 + levelTotal('water') * 180 + levelTotal('park') * 35);
   const balance = income - expenses;
+  const residentialDemand = Math.max(0, Math.min(5, Math.ceil((stats.population + 80 - housingCapacity) / 100)));
+  const commercialDemand = Math.max(0, Math.min(5, Math.ceil((stats.population * 0.32 - shopLevels * 14) / 25)));
+  const industrialDemand = Math.max(0, Math.min(5, Math.ceil((stats.population * 0.48 - factoryLevels * 55) / 35)));
   const selectedTile = selected === null ? null : map[selected];
   const upgradeCost = selectedTile && selectedTile.kind !== 'empty' && selectedTile.kind !== 'road' ? 1200 * selectedTile.level : 0;
 
@@ -69,20 +72,46 @@ export default function App() {
     try { localStorage.setItem('city-life-save-v1', JSON.stringify({ map, stats })); } catch { setNotice('Не удалось сохранить город в памяти браузера.'); }
   }, [map, stats]);
 
+  function advanceDay() {
+    const nextMap = [...map];
+    let treasury = stats.money;
+    let homeNeed = residentialDemand;
+    let shopNeed = commercialDemand;
+    let factoryNeed = industrialDemand;
+    let built = 0;
+    nextMap.forEach((tile, i) => {
+      if (!neighbors(i).some(n => nextMap[n]?.kind === 'road')) return;
+      const target = tile.kind === 'zone-home' ? 'home' : tile.kind === 'zone-shop' ? 'shop' : tile.kind === 'zone-factory' ? 'factory' : null;
+      if (!target) return;
+      const need = target === 'home' ? homeNeed : target === 'shop' ? shopNeed : factoryNeed;
+      const cost = prices[target];
+      if (need <= 0 || treasury < cost || built >= 3) return;
+      if (target === 'home' && housingCapacity + 80 > utilityCapacity) return;
+      nextMap[i] = { kind: target, level: 1 };
+      treasury -= cost;
+      built += 1;
+      if (target === 'home') homeNeed -= 1;
+      if (target === 'shop') shopNeed -= 1;
+      if (target === 'factory') factoryNeed -= 1;
+    });
+    if (built) setMap(nextMap);
+    const connected = nextMap.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => nextMap[n]?.kind === 'road')).length;
+    const nextHousing = nextMap.filter(t => t.kind === 'home').reduce((sum, t) => sum + 80 * t.level, 0);
+    const nextShopLevels = nextMap.filter(t => t.kind === 'shop').reduce((sum, t) => sum + t.level, 0);
+    const nextFactoryLevels = nextMap.filter(t => t.kind === 'factory').reduce((sum, t) => sum + t.level, 0);
+    const population = Math.min(connected * 80, Math.min(nextHousing, utilityCapacity), Math.max(0, stats.population + Math.min(connected * 5, 24) - Math.max(0, stats.population - connected * 80) * 0.08));
+    const jobs = nextFactoryLevels * 55 + nextShopLevels * 14;
+    const happiness = Math.max(20, Math.min(98, stats.happiness + (connected > 0 ? 1 : -2) + (levelTotal('park') > 0 ? 1 : 0) - (population > jobs + 30 ? 2 : 0)));
+    const daily = Math.round(population * 3.2 + nextShopLevels * 180 + nextFactoryLevels * 420 - expenses);
+    setStats(s => ({ ...s, day: s.day + 1, population: Math.round(population), happiness, money: treasury + daily }));
+    setNotice(built ? `Наступил новый день. Автоматически построено объектов: ${built}.` : 'Наступил новый день. Бюджет и население обновлены.');
+  }
+
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(() => {
-      setStats(s => {
-        const connected = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n].kind === 'road')).length;
-        const population = Math.min(connected * 80, capacity, Math.max(0, s.population + Math.min(connected * 5, 24) - Math.max(0, s.population - connected * 80) * 0.08));
-        const jobs = factoryLevels * 55 + shopLevels * 14;
-        const happiness = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + (levelTotal('park') > 0 ? 1 : 0) - (population > jobs + 30 ? 2 : 0)));
-        const daily = Math.round(population * 3.2 + shopLevels * 180 + factoryLevels * 420 - expenses);
-        return { ...s, day: s.day + 1, population: Math.round(population), happiness, money: s.money + daily };
-      });
-    }, 9000 / speed);
+    const timer = window.setInterval(advanceDay, 9000 / speed);
     return () => window.clearInterval(timer);
-  }, [running, speed, map, counts, expenses, capacity, shopLevels, factoryLevels]);
+  }, [running, speed, map, stats, residentialDemand, commercialDemand, industrialDemand, expenses, capacity, shopLevels, factoryLevels]);
 
   function neighbors(i: number) {
     const x = i % W, y = Math.floor(i / W);
@@ -109,7 +138,7 @@ export default function App() {
       return;
     }
     if (tool !== 'road' && !neighbors(i).some(n => map[n].kind === 'road')) {
-      setNotice('Для строительства нужен доступ к дороге. Сначала проложите дорогу рядом.');
+      setNotice('Для строительства или зонирования нужен доступ к дороге. Сначала проложите дорогу рядом.');
       return;
     }
     setMap(old => old.map((t, j) => j === i ? { kind: tool, level: 1 } : t));
@@ -124,17 +153,7 @@ export default function App() {
     setStats(s => ({ ...s, money: s.money - upgradeCost }));
     setNotice(names[selectedTile.kind as Tool] + ' улучшен до уровня ' + (selectedTile.level + 1) + '.');
   }
-  function nextDay() {
-    setStats(s => {
-      const connected = map.filter((t, i) => t.kind === 'home' && neighbors(i).some(n => map[n].kind === 'road')).length;
-      const newPop = Math.min(connected * 80, capacity, Math.max(0, s.population + Math.min(connected * 5, 24) - Math.max(0, s.population - connected * 80) * 0.08));
-      const jobs = factoryLevels * 55 + shopLevels * 14;
-      const mood = Math.max(20, Math.min(98, s.happiness + (connected > 0 ? 1 : -2) + ((counts.park || 0) ? 1 : 0) - (newPop > jobs + 30 ? 2 : 0)));
-      const daily = Math.round(newPop * 3.2 + shopLevels * 180 + factoryLevels * 420 - expenses);
-      return { ...s, day: s.day + 1, population: Math.round(newPop), happiness: mood, money: s.money + daily };
-    });
-    setNotice('Наступил новый день. Бюджет и население обновлены.');
-  }
+  function nextDay() { advanceDay(); }
 
   return <div className="app-shell">
     <header className="topbar">
@@ -165,13 +184,21 @@ export default function App() {
 
         <aside className="side-column">
           <section className="panel build-panel">
-            <div className="panel-heading compact"><div><div className="eyebrow">ИНСТРУМЕНТЫ</div><h2>Строительство</h2></div><span className="tool-count">9</span></div>
+            <div className="panel-heading compact"><div><div className="eyebrow">ИНСТРУМЕНТЫ</div><h2>Строительство</h2></div><span className="tool-count">12</span></div>
             <div className="tool-list">
-              {(['road','home','shop','factory','park','school','clinic','power','water'] as Tool[]).map(k => <ToolButton key={k} kind={k} active={tool === k} onClick={() => {setTool(k);setNotice(`Выбран инструмент: ${names[k]}.`);}}/> )}
+              {(['road','zone-home','zone-shop','zone-factory','home','shop','factory','park','school','clinic','power','water'] as Tool[]).map(k => <ToolButton key={k} kind={k} active={tool === k} onClick={() => {setTool(k);setNotice(`Выбран инструмент: ${names[k]}.`);}}/> )}
               <ToolButton kind="bulldoze" active={tool === 'bulldoze'} onClick={() => {setTool('bulldoze');setNotice('Режим сноса: нажмите на объект, который нужно убрать.');}}/>
             </div>
             <div className="tool-info"><div className="tool-info-icon">{(() => {const I = icons[tool]; return <I size={18}/>})()}</div><div><strong>{names[tool]}</strong><small>{tool === 'bulldoze' ? 'Возврат 35% стоимости' : `Стоимость строительства · ${money(prices[tool])}`}</small></div></div>
             {selectedTile && selectedTile.kind !== 'empty' && selectedTile.kind !== 'road' && <div className="upgrade-box"><div><strong>{names[selectedTile.kind as Tool]} · уровень {selectedTile.level}</strong><small>Улучшение повышает эффективность здания</small></div><button disabled={stats.money < upgradeCost} onClick={upgradeSelected}>Улучшить · {money(upgradeCost)}</button></div>}
+          </section>
+
+          <section className="panel demand-panel">
+            <div className="panel-heading compact"><div><div className="eyebrow">РАЗВИТИЕ</div><h2>Спрос на застройку</h2></div><TrendingUp size={18} className="muted-icon"/></div>
+            <Demand label="Жильё" value={residentialDemand} color="residential" />
+            <Demand label="Торговля" value={commercialDemand} color="commercial" />
+            <Demand label="Промышленность" value={industrialDemand} color="industrial" />
+            <div className="economy-note">Размеченные участки застраиваются автоматически при переходе на новый день, если есть спрос, дорога и средства.</div>
           </section>
 
           <section className="panel economy-panel">
@@ -198,7 +225,7 @@ export default function App() {
       </section>
       <footer><span>© 2026 CITY LIFE</span><span>Ранний прототип · Версия 0.1.0</span><span>Стройте город. Создавайте будущее.</span></footer>
     </main>
-    {showGuide && <div className="modal-backdrop" onClick={()=>setShowGuide(false)}><div className="guide-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setShowGuide(false)}>×</button><div className="eyebrow">КРАТКОЕ РУКОВОДСТВО</div><h2>Как играть в City Life</h2><p>Выберите инструмент строительства справа, затем нажмите на свободную клетку карты.</p><ul><li><b>Дороги</b> — соединяют районы и дают доступ к участкам.</li><li><b>Жилые дома</b> — увеличивают вместимость города.</li><li><b>Магазины и предприятия</b> — создают рабочие места и доход.</li><li><b>Парки, школы и поликлиники</b> — развивают городскую среду.</li><li><b>Электростанции и водозаборы</b> — увеличивают мощность коммунальных сетей.</li><li><b>Улучшение зданий</b> — выберите построенный объект и повысьте его уровень.</li><li><b>Следующий день</b> — начисляет доходы, расходы и обновляет население.</li></ul><p className="guide-tip">Совет: начинайте с дорог, затем стройте жильё вплотную к ним.</p><button className="primary-btn" onClick={()=>setShowGuide(false)}>Понятно</button></div></div>}
+    {showGuide && <div className="modal-backdrop" onClick={()=>setShowGuide(false)}><div className="guide-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setShowGuide(false)}>×</button><div className="eyebrow">КРАТКОЕ РУКОВОДСТВО</div><h2>Как играть в City Life</h2><p>Выберите инструмент строительства справа, затем нажмите на свободную клетку карты.</p><ul><li><b>Дороги</b> — соединяют районы и дают доступ к участкам.</li><li><b>Зонирование</b> — отметьте жилые, торговые и промышленные участки. При наличии спроса и денег они постепенно застроятся автоматически.</li><li><b>Жилые дома</b> — увеличивают вместимость города.</li><li><b>Магазины и предприятия</b> — создают рабочие места и доход.</li><li><b>Парки, школы и поликлиники</b> — развивают городскую среду.</li><li><b>Электростанции и водозаборы</b> — увеличивают мощность коммунальных сетей.</li><li><b>Улучшение зданий</b> — выберите построенный объект и повысьте его уровень.</li><li><b>Следующий день</b> — начисляет доходы, расходы и обновляет население.</li></ul><p className="guide-tip">Совет: начинайте с дорог, затем стройте жильё вплотную к ним.</p><button className="primary-btn" onClick={()=>setShowGuide(false)}>Понятно</button></div></div>}
   </div>;
 }
 
@@ -214,6 +241,9 @@ function TileIcon({kind}:{kind:Kind}) {
   const mapIcons:Record<string,any>={home:Home,shop:ShoppingBag,factory:Factory,park:Trees,school:GraduationCap,clinic:HeartPulse,power:Zap,water:Droplets};
   const Icon=mapIcons[kind];
   return Icon?<Icon size="55%" strokeWidth={2.2}/>:null;
+}
+function Demand({label,value,color}:{label:string;value:number;color:string}) {
+  return <div className="demand-row"><div className="demand-label"><span>{label}</span><b>{value === 0 ? 'Нет спроса' : `Спрос: ${value}/5`}</b></div><div className="demand-track"><span className={`demand-fill demand-${color}`} style={{width:`${value * 20}%`}}/></div></div>;
 }
 function Service({icon:Icon,label,value,active}:{icon:any;label:string;value:string;active:boolean}) {
   return <div className="service-row"><div className={`service-icon ${active?'service-on':''}`}><Icon size={15}/></div><div className="service-copy"><strong>{label}</strong><small>{value}</small></div><span className={`status-dot ${active?'status-on':''}`}/></div>;
