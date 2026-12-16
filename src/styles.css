@@ -18,3 +18,17 @@ button{font:inherit;cursor:pointer}.app-shell{min-height:100vh}.topbar{height:76
 .upgrade-box{display:grid;gap:8px;margin-top:12px;padding:11px;border:1px solid #456253;background:#233b32;border-radius:8px}.upgrade-box strong,.upgrade-box small{display:block}.upgrade-box strong{font-size:10px;color:#d4ead9}.upgrade-box small{font-size:9px;color:#91a99b;margin-top:3px}.upgrade-box button{border:1px solid #6c9a7a;background:#6fa982;color:#10271a;border-radius:6px;padding:8px;font-size:9px;font-weight:800}.upgrade-box button:disabled{opacity:.45;cursor:not-allowed}
 
 .tile-water{background:#386b82;border-color:#5b9ab2;color:#d0f0fb}
+
+
+/* Zoning and demand indicators */
+.tile-zone-home{background:repeating-linear-gradient(135deg,#315c4a,#315c4a 4px,#3e7057 4px,#3e7057 8px);border:1px dashed #8ac49b;color:#d0f0d7}
+.tile-zone-shop{background:repeating-linear-gradient(135deg,#6e5a36,#6e5a36 4px,#8a7044 4px,#8a7044 8px);border:1px dashed #e2c17c;color:#f8e6b9}
+.tile-zone-factory{background:repeating-linear-gradient(135deg,#694438,#694438 4px,#825643 4px,#825643 8px);border:1px dashed #d58d76;color:#f4d0bd}
+.demand-row{padding:8px 0;border-top:1px solid #30434a}
+.demand-label{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#a8b8ba;margin-bottom:7px}
+.demand-label b{font-size:9px;color:#8ebd9b}
+.demand-track{height:6px;border-radius:8px;background:#31434a;overflow:hidden}
+.demand-fill{height:100%;display:block;border-radius:8px;transition:width .2s ease}
+.demand-residential{background:#83bd91}
+.demand-commercial{background:#d4b36e}
+.demand-industrial{background:#d18b75}
